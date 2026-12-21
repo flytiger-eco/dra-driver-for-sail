@@ -1,0 +1,10 @@
+dra-driver-for-sail
+Copyright 2026 flytiger
+Licensed under the Apache License, Version 2.0. See LICENSE.
+
+This product includes software developed by third parties. Go dependencies
+are declared in go.mod and fetched at build time (they are not vendored in
+this repository). The binary distribution includes dependency licenses and
+notices in licenses/. Runtime images include them under
+/usr/share/licenses/dra-driver-for-sail/. The project license does not replace third-party
+licenses.

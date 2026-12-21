@@ -1,0 +1,32 @@
+# Copyright 2026 flytiger.
+# SPDX-License-Identifier: Apache-2.0
+
+apiVersion: resource.t-head.cn/v1alpha1
+kind: ComputeDomain
+metadata:
+  name: example
+  namespace: default
+spec:
+  driverName: compute-domain.t-head.cn
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: ppu-channel-example
+  namespace: default
+spec:
+  restartPolicy: Never
+  resourceClaims:
+  - name: channel
+    resourceClaimTemplateName: example-channel
+  containers:
+  - name: workload
+    image: docker.io/library/ubuntu:24.04
+    command: ["/bin/sh", "-c"]
+    args:
+    - ls -l /dev/alixpu-caps-imex-channels/ && sleep infinity
+    resources:
+      limits:
+        t-head.cn/ppu: 1
+      claims:
+      - name: channel

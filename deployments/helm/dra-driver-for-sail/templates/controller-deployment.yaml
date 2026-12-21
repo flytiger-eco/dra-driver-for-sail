@@ -1,0 +1,74 @@
+# Copyright 2026 flytiger.
+# SPDX-License-Identifier: Apache-2.0
+
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "dra-driver-for-sail.controllerName" . }}
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "dra-driver-for-sail.labels" . | nindent 4 }}
+    app.kubernetes.io/component: controller
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      {{- include "dra-driver-for-sail.selectorLabels" . | nindent 6 }}
+      app.kubernetes.io/component: controller
+  template:
+    metadata:
+      labels:
+        {{- include "dra-driver-for-sail.selectorLabels" . | nindent 8 }}
+        app.kubernetes.io/component: controller
+    spec:
+      serviceAccountName: {{ include "dra-driver-for-sail.controllerName" . }}
+      containers:
+      - name: controller
+        image: {{ include "dra-driver-for-sail.controllerImage" . | quote }}
+        imagePullPolicy: IfNotPresent
+        command:
+        - /usr/bin/compute-domain-controller
+        args:
+        - --leader-elect=true
+        - --channel-scheduler-workers={{ .Values.controller.channelSchedulerWorkers }}
+        - --metrics-bind-address=:8080
+        - --health-probe-bind-address=:8081
+        - --profile-namespace={{ .Release.Namespace }}
+        - --profile-name=compute-domain-profile
+        - -v={{ .Values.controller.logVerbosity }}
+        env:
+        - name: POD_NAMESPACE
+          valueFrom:
+            fieldRef:
+              fieldPath: metadata.namespace
+        - name: SAIL_DRA_CLIQUE_LABEL
+          value: {{ required "nodeLabels.clique is required" .Values.nodeLabels.clique | quote }}
+        ports:
+        - name: metrics
+          containerPort: 8080
+          protocol: TCP
+        - name: health
+          containerPort: 8081
+          protocol: TCP
+        volumeMounts:
+        - name: diagnostic-control
+          mountPath: /var/run/dra-driver-for-sail
+        livenessProbe:
+          httpGet:
+            path: /healthz
+            port: health
+          periodSeconds: 10
+          timeoutSeconds: 1
+          failureThreshold: 3
+        readinessProbe:
+          httpGet:
+            path: /readyz
+            port: health
+          periodSeconds: 10
+          timeoutSeconds: 1
+          failureThreshold: 3
+        resources:
+          {{- toYaml .Values.controller.resources | nindent 10 }}
+      volumes:
+      - name: diagnostic-control
+        emptyDir: {}

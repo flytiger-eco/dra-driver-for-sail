@@ -1,0 +1,32 @@
+# Copyright 2026 flytiger.
+# SPDX-License-Identifier: Apache-2.0
+
+# syntax=docker/dockerfile:1
+
+ARG GO_BUILDER_IMAGE=docker.io/library/golang:1.26.12
+ARG CONTROLLER_RUNTIME_IMAGE=docker.io/library/ubuntu:24.04
+
+FROM ${GO_BUILDER_IMAGE} AS builder
+WORKDIR /src
+
+COPY go.mod go.sum ./
+RUN go mod download
+
+COPY api/ api/
+COPY cmd/ cmd/
+COPY pkg/ pkg/
+COPY LICENSE NOTICE ./
+COPY hack/collect-notices.sh hack/
+RUN CGO_ENABLED=0 \
+    go build -trimpath -ldflags="-s -w" -o /out/compute-domain-controller ./cmd/compute-domain-controller && \
+    CGO_ENABLED=0 bash hack/collect-notices.sh /out/licenses ./cmd/compute-domain-controller
+
+FROM ${CONTROLLER_RUNTIME_IMAGE}
+
+RUN --mount=type=bind,source=hack/update-runtime-packages.sh,target=/tmp/update-runtime-packages.sh \
+    sh /tmp/update-runtime-packages.sh
+
+COPY --from=builder /out/compute-domain-controller /usr/bin/compute-domain-controller
+COPY --from=builder /out/licenses/ /usr/share/licenses/dra-driver-for-sail/
+
+USER 65532:65532

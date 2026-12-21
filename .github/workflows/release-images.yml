@@ -1,0 +1,71 @@
+# Copyright 2026 flytiger.
+# SPDX-License-Identifier: Apache-2.0
+
+name: Release images
+on:
+  workflow_dispatch:
+    inputs:
+      push:
+        description: Push both images to GHCR with a commit SHA tag
+        type: boolean
+        default: false
+  push:
+    tags:
+      - 'v[0-9]+.[0-9]+.[0-9]+'
+
+permissions:
+  contents: read
+  packages: write
+
+jobs:
+  images:
+    if: github.event_name == 'workflow_dispatch' || !github.event.deleted
+    runs-on: ubuntu-latest
+    env:
+      DOCKER_DEFAULT_PLATFORM: linux/amd64
+      PUBLISH: ${{ github.event_name == 'push' || inputs.push }}
+    steps:
+    - uses: actions/checkout@v4
+      with:
+        persist-credentials: false
+
+    - name: Set image names
+      shell: bash
+      run: |
+        if [[ "$GITHUB_EVENT_NAME" == push ]]; then
+          tag="${GITHUB_REF_NAME#v}"
+        else
+          tag="sha-${GITHUB_SHA:0:12}"
+        fi
+        owner=$(printf '%s' "$GITHUB_REPOSITORY_OWNER" | tr '[:upper:]' '[:lower:]')
+        prefix="ghcr.io/$owner/dra-driver-for-sail"
+        echo "CONTROLLER_IMAGE=$prefix-controller:$tag" >> "$GITHUB_ENV"
+        echo "PPU_KUBELET_PLUGIN_IMAGE=$prefix-kubelet-plugin:$tag" >> "$GITHUB_ENV"
+
+    - name: Build and verify both images
+      run: |
+        make image
+        bash hack/check-image-licenses.sh "$CONTROLLER_IMAGE" "$PPU_KUBELET_PLUGIN_IMAGE"
+
+    - name: Publish images to GHCR
+      if: env.PUBLISH == 'true'
+      shell: bash
+      env:
+        GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      run: |
+        DOCKER_CONFIG=$(mktemp -d)
+        export DOCKER_CONFIG
+        trap 'rm -rf -- "$DOCKER_CONFIG"' EXIT
+        printf '%s' "$GHCR_TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+        unset GHCR_TOKEN
+        docker push "$CONTROLLER_IMAGE"
+        docker push "$PPU_KUBELET_PLUGIN_IMAGE"
+
+    - name: Summarize images
+      run: |
+        if [[ "$PUBLISH" == true ]]; then
+          echo '### Published to GHCR' >> "$GITHUB_STEP_SUMMARY"
+        else
+          echo '### Built locally on the runner (no push)' >> "$GITHUB_STEP_SUMMARY"
+        fi
+        printf -- '- `%s`\n' "$CONTROLLER_IMAGE" "$PPU_KUBELET_PLUGIN_IMAGE" >> "$GITHUB_STEP_SUMMARY"

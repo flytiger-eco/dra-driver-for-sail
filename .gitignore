@@ -1,0 +1,10 @@
+/bin/
+/dist/
+/vendor/
+/coverage.out
+/e2e-artifacts/
+*.test
+.DS_Store
+.idea/
+.vscode/
+__pycache__/

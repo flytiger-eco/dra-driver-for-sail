@@ -1,0 +1,14 @@
+# Copyright 2026 flytiger.
+# SPDX-License-Identifier: Apache-2.0
+
+apiVersion: resource.k8s.io/v1
+kind: DeviceClass
+metadata:
+  name: compute-domain-channel.t-head.cn
+  labels:
+    {{- include "dra-driver-for-sail.labels" . | nindent 4 }}
+spec:
+  selectors:
+  - cel:
+      expression: >-
+        device.driver == 'compute-domain.t-head.cn'

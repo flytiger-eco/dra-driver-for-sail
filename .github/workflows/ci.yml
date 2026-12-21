@@ -1,0 +1,136 @@
+# Copyright 2026 flytiger.
+# SPDX-License-Identifier: Apache-2.0
+
+name: CI
+on:
+  push:
+    branches: [main]
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+    - uses: actions/checkout@v4
+    - uses: actions/setup-go@v5
+      with:
+        go-version-file: go.mod
+    - uses: azure/setup-helm@v4.3.0
+      with:
+        version: v3.17.3
+    - name: Check formatting
+      run: test -z "$(gofmt -l api cmd pkg e2e)"
+    - run: python3 hack/check-markdown-links.py
+    - run: go vet ./...
+    - run: go test -race ./...
+    - name: Validate Helm chart
+      run: |
+        chart=deployments/helm/dra-driver-for-sail
+        rendered="${RUNNER_TEMP}/sail-manifests.yaml"
+        helm lint "$chart" --strict
+        helm template dra-driver-for-sail "$chart" --namespace compute-domain-system \
+          --kube-version 1.36.0 --include-crds >"$rendered"
+        for required in \
+          'kind: CustomResourceDefinition' 'kind: DeviceClass' \
+          'kind: ClusterRoleBinding' 'name: compute-domain-profile' \
+          '--profile-name=compute-domain-profile' '--channel-scheduler-workers=8' \
+          '--cdi-root=/var/run/cdi' 'mountPath: /var/run/cdi' \
+          'mountPath: /var/run/dra-driver-for-sail' \
+          'mountPath: /host/proc/driver' 'readOnly: true' \
+          'privileged: false' 'allowPrivilegeEscalation: false' \
+          'maxSurge: 0' 'maxUnavailable: 1' \
+          't-head.cn/ppu.schedule' 't-head.cn/hypernode-link.deploy_mode' \
+          't-head.cn/ppu-clique-id'; do
+          grep -Fq -- "$required" "$rendered"
+        done
+        test "$(grep -c '^kind: DaemonSet$' "$rendered")" = 1
+        ruby -ryaml -e '
+          plugin = YAML.load_stream(File.read(ARGV.fetch(0))).compact.select do |obj|
+            obj.dig("metadata", "labels", "app.kubernetes.io/component") == "kubelet-plugin"
+          end
+          role = plugin.find { |obj| obj["kind"] == "ClusterRole" }
+          resources = role.fetch("rules").flat_map { |rule| rule.fetch("resources") }.uniq.sort
+          abort "Unexpected plugin resources: #{resources}" unless resources == %w[nodes resourceclaims resourceslices]
+          daemon = plugin.find { |obj| obj["kind"] == "DaemonSet" }
+          abort "Unexpected DaemonSet name" unless daemon.dig("metadata", "name") == "dra-driver-for-sail-kubelet-plugin"
+          env = daemon.dig("spec", "template", "spec", "containers").flat_map { |c| c.fetch("env", []) }
+          abort "Unexpected plugin clique label" if env.any? { |item| item["name"] == "SAIL_DRA_CLIQUE_LABEL" }
+        ' "$rendered"
+        if grep -Eq -- 'hostPID: true|--mock=true|MKNOD' "$rendered"; then
+          echo 'Unexpected default kubelet-plugin configuration' >&2
+          exit 1
+        fi
+        helm template dra-driver-for-sail "$chart" --kube-version 1.36.0 \
+          --set controller.channelSchedulerWorkers=12 >"$rendered"
+        grep -Fq -- '--channel-scheduler-workers=12' "$rendered"
+        long_name=$(printf 'r%.0s' {1..53})
+        for override in "" "$long_name$long_name"; do
+          helm template "$long_name" "$chart" --kube-version 1.36.0 \
+            --set-string fullnameOverride="$override" >"$rendered"
+          ruby -ryaml -e '
+            objects = YAML.load_stream(File.read(ARGV.fetch(0))).compact
+            keys = objects.map { |o| [o["kind"], o.dig("metadata", "name")] }
+            abort "Unexpected long DaemonSet name" unless keys.include?(["DaemonSet", "r" * 48 + "-kubelet-plugin"])
+            abort "duplicate resource names" unless keys.uniq == keys
+          ' "$rendered"
+        done
+        chart_package=$(helm package "$chart" --destination "$RUNNER_TEMP" | sed -n 's/^Successfully packaged chart and saved it to: //p')
+        for file in LICENSE NOTICE; do
+          tar -xOf "$chart_package" "dra-driver-for-sail/$file" | cmp - "$file"
+        done
+        helm template dra-driver-for-sail "$chart" --kube-version 1.36.0 \
+          --set-string nodeLabels.clique=example.org/fabric-id,nodeLabels.deployMode=example.org/link-mode \
+          --set-json 'additionalNodeMatchExpressions=[{"key":"example.org/ppu","operator":"Exists"}]' >"$rendered"
+        ruby -ryaml -e '
+          docs = YAML.load_stream(File.read(ARGV.fetch(0))).compact
+          controller = docs.find { |o| o["kind"] == "Deployment" }
+          env = controller.dig("spec", "template", "spec", "containers", 0, "env")
+          abort "wrong clique key" unless env.any? { |e| e["name"] == "SAIL_DRA_CLIQUE_LABEL" && e["value"] == "example.org/fabric-id" }
+          plugin = docs.find { |o| o["kind"] == "DaemonSet" }
+          affinity = plugin.dig("spec", "template", "spec", "affinity", "nodeAffinity")
+          terms = affinity.fetch("requiredDuringSchedulingIgnoredDuringExecution").fetch("nodeSelectorTerms")
+          expected = [
+            {"key"=>"example.org/link-mode", "operator"=>"In", "values"=>["dynamic"]},
+            {"key"=>"example.org/fabric-id", "operator"=>"Exists"},
+            {"key"=>"example.org/ppu", "operator"=>"Exists"}
+          ]
+          abort "wrong plugin selectors" unless terms == [{"matchExpressions"=>expected}]
+        ' "$rendered"
+        for workers in 0 -1 1.5 invalid; do
+          if helm template dra-driver-for-sail "$chart" --kube-version 1.36.0 \
+            --set "controller.channelSchedulerWorkers=$workers" >"$rendered" 2>&1; then
+            echo "Invalid worker count accepted: $workers" >&2
+            exit 1
+          fi
+          grep -Fq 'channelSchedulerWorkers' "$rendered"
+        done
+        digest="sha256:$(printf '1%.0s' {1..64})"
+        helm template dra-driver-for-sail "$chart" --kube-version 1.36.0 \
+          --set-string controller.image.tag=ignored-tag \
+          --set-string controller.image.digest="$digest" \
+          --set-string kubeletPlugin.image.tag=ignored-tag \
+          --set-string kubeletPlugin.image.digest="$digest" >"$rendered"
+        test "$(grep -c "image: .*@$digest" "$rendered")" = 2
+        if grep -Fq 'ignored-tag' "$rendered"; then
+          echo 'Image tag took precedence over digest' >&2
+          exit 1
+        fi
+        helm template dra-driver-for-sail "$chart" --kube-version 1.36.0 \
+          --set kubeletPlugin.mock.enabled=true >"$rendered"
+        grep -Fq -- '--mock=true' "$rendered"
+    - run: make build
+    - name: Build E2E runner
+      run: CGO_ENABLED=0 go build -trimpath -o bin/compute-domain-e2e ./e2e
+    - run: make generate
+    - name: Check generated files
+      run: |
+        git diff --exit-code -- api config/crd deployments/helm/dra-driver-for-sail/crds
+        test -z "$(git ls-files --others --exclude-standard -- api config/crd deployments/helm/dra-driver-for-sail/crds)"
+    - name: Build runtime images
+      env:
+        CONTROLLER_IMAGE: dra-driver-for-sail-controller:ci
+        PPU_KUBELET_PLUGIN_IMAGE: dra-driver-for-sail-kubelet-plugin:ci
+      run: |
+        make image
+        bash hack/check-image-licenses.sh "$CONTROLLER_IMAGE" "$PPU_KUBELET_PLUGIN_IMAGE"

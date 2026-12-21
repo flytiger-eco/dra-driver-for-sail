@@ -1,0 +1,11 @@
+.git
+.local
+*.md
+bin
+dist
+vendor
+e2e-artifacts
+config/samples/
+.idea
+.vscode
+.DS_Store

@@ -1,0 +1,37 @@
+{
+  "$schema": "https://json-schema.org/draft-07/schema#",
+  "type": "object",
+  "properties": {
+    "nodeLabels": {
+      "type": "object",
+      "required": ["clique", "deployMode"],
+      "properties": {
+        "clique": {"type": "string", "minLength": 1},
+        "deployMode": {"type": "string", "minLength": 1}
+      }
+    },
+    "additionalNodeMatchExpressions": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["key", "operator"],
+        "properties": {
+          "key": {"type": "string", "minLength": 1},
+          "operator": {"enum": ["In", "NotIn", "Exists", "DoesNotExist", "Gt", "Lt"]},
+          "values": {"type": "array", "items": {"type": "string"}}
+        }
+      }
+    },
+    "controller": {
+      "type": "object",
+      "required": ["channelSchedulerWorkers"],
+      "properties": {
+        "channelSchedulerWorkers": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "Maximum concurrent channel-scheduler clique reconciles."
+        }
+      }
+    }
+  }
+}

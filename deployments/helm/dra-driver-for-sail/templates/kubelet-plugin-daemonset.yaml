@@ -1,0 +1,107 @@
+# Copyright 2026 flytiger.
+# SPDX-License-Identifier: Apache-2.0
+
+apiVersion: apps/v1
+kind: DaemonSet
+metadata:
+  name: {{ include "dra-driver-for-sail.kubeletPluginName" . }}
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "dra-driver-for-sail.labels" . | nindent 4 }}
+    app.kubernetes.io/component: kubelet-plugin
+    t-head.cn/ppu-provider: ppu
+spec:
+  selector:
+    matchLabels:
+      {{- include "dra-driver-for-sail.selectorLabels" . | nindent 6 }}
+      app.kubernetes.io/component: kubelet-plugin
+      t-head.cn/ppu-provider: ppu
+  updateStrategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 0
+      maxUnavailable: 1
+  template:
+    metadata:
+      labels:
+        {{- include "dra-driver-for-sail.selectorLabels" . | nindent 8 }}
+        app.kubernetes.io/component: kubelet-plugin
+        t-head.cn/ppu-provider: ppu
+    spec:
+      serviceAccountName: {{ include "dra-driver-for-sail.kubeletPluginName" . }}
+      priorityClassName: system-node-critical
+      hostNetwork: true
+      containers:
+      - name: kubelet-plugin
+        image: {{ include "dra-driver-for-sail.kubeletPluginImage" . | quote }}
+        imagePullPolicy: IfNotPresent
+        command:
+        - /usr/bin/compute-domain-kubelet-plugin
+        args:
+        - --node-name=$(NODE_NAME)
+        - --kubelet-registrar-directory-path=/var/lib/kubelet/plugins_registry
+        - --kubelet-plugins-directory-path=/var/lib/kubelet/plugins
+        - --cdi-root=/var/run/cdi
+        {{- if .Values.kubeletPlugin.mock.enabled }}
+        - --mock=true
+        {{- end }}
+        - --ppu-channel-device-root=/dev/alixpu-caps-imex-channels
+        - -v={{ .Values.kubeletPlugin.logVerbosity }}
+        env:
+        - name: NODE_NAME
+          valueFrom:
+            fieldRef:
+              fieldPath: spec.nodeName
+        securityContext:
+          privileged: false
+          allowPrivilegeEscalation: false
+          capabilities:
+            drop:
+            - ALL
+          runAsUser: 0
+        resources:
+          {{- toYaml .Values.kubeletPlugin.resources | nindent 10 }}
+        volumeMounts:
+        - name: plugins-registry
+          mountPath: /var/lib/kubelet/plugins_registry
+        - name: plugins
+          mountPath: /var/lib/kubelet/plugins
+        - name: cdi
+          mountPath: /var/run/cdi
+        - name: proc-driver
+          mountPath: /host/proc/driver
+          readOnly: true
+      volumes:
+      - name: plugins-registry
+        hostPath:
+          path: /var/lib/kubelet/plugins_registry
+          type: Directory
+      - name: plugins
+        hostPath:
+          path: /var/lib/kubelet/plugins
+          type: DirectoryOrCreate
+      - name: cdi
+        hostPath:
+          path: /var/run/cdi
+          type: DirectoryOrCreate
+      - name: proc-driver
+        hostPath:
+          path: /proc/driver
+          type: Directory
+      affinity:
+        nodeAffinity:
+          requiredDuringSchedulingIgnoredDuringExecution:
+            nodeSelectorTerms:
+            - matchExpressions:
+              - key: {{ required "nodeLabels.deployMode is required" .Values.nodeLabels.deployMode | quote }}
+                operator: In
+                values:
+                - dynamic
+              - key: {{ required "nodeLabels.clique is required" .Values.nodeLabels.clique | quote }}
+                operator: Exists
+              {{- with .Values.additionalNodeMatchExpressions }}
+              {{- toYaml . | nindent 14 }}
+              {{- end }}
+      # Allow startup during ComputeDomain transitions, including on tainted Nodes.
+      tolerations:
+      - operator: Exists

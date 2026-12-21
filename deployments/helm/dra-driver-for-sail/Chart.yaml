@@ -1,0 +1,20 @@
+# Copyright 2026 flytiger.
+# SPDX-License-Identifier: Apache-2.0
+
+apiVersion: v2
+name: dra-driver-for-sail
+description: ComputeDomain-based DRA driver for PPU IMEX channels
+type: application
+version: 0.1.0
+appVersion: "0.1.0"
+kubeVersion: ">=1.36.0-0"
+keywords:
+- dra
+- ppu
+- imex
+- computedomain
+maintainers:
+- name: flytiger
+home: https://github.com/flytiger-eco/dra-driver-for-sail
+sources:
+- https://github.com/flytiger-eco/dra-driver-for-sail

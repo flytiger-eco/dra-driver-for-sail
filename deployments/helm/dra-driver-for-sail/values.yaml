@@ -1,0 +1,46 @@
+# Copyright 2026 flytiger.
+# SPDX-License-Identifier: Apache-2.0
+
+nodeLabels:
+  clique: t-head.cn/ppu-clique-id
+  deployMode: t-head.cn/hypernode-link.deploy_mode
+
+additionalNodeMatchExpressions:
+  - key: t-head.cn/ppu.schedule
+    operator: In
+    values: ["true"]
+
+controller:
+  image:
+    repository: ghcr.io/flytiger-eco/dra-driver-for-sail-controller
+    tag: "0.1.0"
+
+  # Positive number of concurrent channel-scheduler clique reconciles.
+  channelSchedulerWorkers: 8
+  logVerbosity: 2
+
+  resources:
+    requests:
+      cpu: 500m
+      memory: 512Mi
+    limits:
+      cpu: 2
+      memory: 4Gi
+
+kubeletPlugin:
+  image:
+    repository: ghcr.io/flytiger-eco/dra-driver-for-sail-kubelet-plugin
+    tag: "0.1.0"
+
+  logVerbosity: 2
+
+  resources:
+    requests:
+      cpu: 10m
+      memory: 32Mi
+    limits:
+      memory: 128Mi
+
+  # Development-only ResourceSlice simulation; workload injection is unsupported.
+  mock:
+    enabled: false

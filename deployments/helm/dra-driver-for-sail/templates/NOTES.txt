@@ -1,0 +1,36 @@
+DRA Driver for SAIL has been installed.
+
+Clique identity label:
+  {{ .Values.nodeLabels.clique }}
+
+Controller image:
+  {{ include "dra-driver-for-sail.controllerImage" . }}
+PPU kubelet plugin image:
+  {{ include "dra-driver-for-sail.kubeletPluginImage" . }}
+
+{{ if .Values.kubeletPlugin.mock.enabled }}
+WARNING: kubeletPlugin.mock is enabled. The PPU plugin uses
+--mock=true to publish eight synthetic PPU
+claim slots through one abstract channel device. It does not publish actual-channel
+inventory and has no backing IMEX device, so workload injection is not testable.
+
+{{ end }}
+Controller:
+  kubectl get deployment -n {{ .Release.Namespace }} {{ include "dra-driver-for-sail.controllerName" . }}
+  kubectl get configmap -n {{ .Release.Namespace }} compute-domain-profile
+  kubectl get crd computedomains.resource.t-head.cn
+
+PPU kubelet plugin:
+  kubectl get daemonset -n {{ .Release.Namespace }} {{ include "dra-driver-for-sail.kubeletPluginName" . }}
+
+Inspect published DRA resources:
+  kubectl get resourceslices -o wide
+  kubectl get deviceclass compute-domain-channel.t-head.cn
+
+Follow logs:
+  kubectl logs -n {{ .Release.Namespace }} deployment/{{ include "dra-driver-for-sail.controllerName" . }} -f
+  kubectl logs -n {{ .Release.Namespace }} daemonset/{{ include "dra-driver-for-sail.kubeletPluginName" . }} -f
+
+The PPU kubelet plugin publishes provider ResourceSlices.
+Actual channel IDs are allocated by the controller from [1, clique capacity].
+Channel 0 is reserved.

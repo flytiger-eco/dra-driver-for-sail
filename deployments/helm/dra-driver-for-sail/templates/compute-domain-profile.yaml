@@ -1,0 +1,21 @@
+# Copyright 2026 flytiger.
+# SPDX-License-Identifier: Apache-2.0
+
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: compute-domain-profile
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "dra-driver-for-sail.labels" . | nindent 4 }}
+    app.kubernetes.io/component: controller
+data:
+  drivers.yaml: |
+    - name: compute-domain.t-head.cn
+      devices:
+        requests:
+        - name: channel
+          exactly:
+            deviceClassName: compute-domain-channel.t-head.cn
+            allocationMode: ExactCount
+            count: 1
