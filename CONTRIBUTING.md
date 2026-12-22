@@ -26,7 +26,7 @@ from `api/boilerplate.go.txt`.
 
 ## Publishing images and the Helm chart
 
-The [release workflow](.github/workflows/release-images.yml) uses the
+The [release workflow](.github/workflows/release.yml) uses the
 repository's `GITHUB_TOKEN` with `packages: write`. PRs and pushes to `main`
 only build and verify artifacts.
 
