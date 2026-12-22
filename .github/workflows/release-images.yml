@@ -1,7 +1,7 @@
 # Copyright 2026 flytiger.
 # SPDX-License-Identifier: Apache-2.0
 
-name: Release images
+name: Release images and Helm chart
 on:
   workflow_dispatch:
     inputs:
@@ -29,25 +29,37 @@ jobs:
       with:
         persist-credentials: false
 
-    - name: Set image names
+    - name: Set release references
       shell: bash
       run: |
+        owner=$(printf '%s' "$GITHUB_REPOSITORY_OWNER" | tr '[:upper:]' '[:lower:]')
         if [[ "$GITHUB_EVENT_NAME" == push ]]; then
           tag="${GITHUB_REF_NAME#v}"
+          echo "CHART_VERSION=$tag" >> "$GITHUB_ENV"
+          echo "CHART_REGISTRY=oci://ghcr.io/$owner/charts" >> "$GITHUB_ENV"
         else
           tag="sha-${GITHUB_SHA:0:12}"
         fi
-        owner=$(printf '%s' "$GITHUB_REPOSITORY_OWNER" | tr '[:upper:]' '[:lower:]')
         prefix="ghcr.io/$owner/dra-driver-for-sail"
         echo "CONTROLLER_IMAGE=$prefix-controller:$tag" >> "$GITHUB_ENV"
         echo "PPU_KUBELET_PLUGIN_IMAGE=$prefix-kubelet-plugin:$tag" >> "$GITHUB_ENV"
+
+    - uses: azure/setup-helm@v4.3.0
+      if: github.event_name == 'push'
+      with:
+        version: v3.17.3
+
+    - name: Package and verify the release chart
+      if: github.event_name == 'push'
+      run: |
+        bash hack/package-chart.sh "$CHART_VERSION" "$RUNNER_TEMP"
 
     - name: Build and verify both images
       run: |
         make image
         bash hack/check-image-licenses.sh "$CONTROLLER_IMAGE" "$PPU_KUBELET_PLUGIN_IMAGE"
 
-    - name: Publish images to GHCR
+    - name: Publish to GHCR
       if: env.PUBLISH == 'true'
       shell: bash
       env:
@@ -60,8 +72,17 @@ jobs:
         unset GHCR_TOKEN
         docker push "$CONTROLLER_IMAGE"
         docker push "$PPU_KUBELET_PLUGIN_IMAGE"
+        if [[ "$GITHUB_EVENT_NAME" == push ]]; then
+          export HELM_REGISTRY_CONFIG="$DOCKER_CONFIG/config.json"
+          archive="dra-driver-for-sail-$CHART_VERSION.tgz"
+          helm push "$RUNNER_TEMP/$archive" "$CHART_REGISTRY"
+          mkdir -p "$RUNNER_TEMP/pulled"
+          helm pull "$CHART_REGISTRY/dra-driver-for-sail" --version "$CHART_VERSION" \
+            --destination "$RUNNER_TEMP/pulled"
+          cmp "$RUNNER_TEMP/$archive" "$RUNNER_TEMP/pulled/$archive"
+        fi
 
-    - name: Summarize images
+    - name: Summarize release
       run: |
         if [[ "$PUBLISH" == true ]]; then
           echo '### Published to GHCR' >> "$GITHUB_STEP_SUMMARY"
@@ -69,3 +90,6 @@ jobs:
           echo '### Built locally on the runner (no push)' >> "$GITHUB_STEP_SUMMARY"
         fi
         printf -- '- `%s`\n' "$CONTROLLER_IMAGE" "$PPU_KUBELET_PLUGIN_IMAGE" >> "$GITHUB_STEP_SUMMARY"
+        if [[ "$GITHUB_EVENT_NAME" == push ]]; then
+          printf -- '- `%s/dra-driver-for-sail` (version `%s`)\n' "$CHART_REGISTRY" "$CHART_VERSION" >> "$GITHUB_STEP_SUMMARY"
+        fi

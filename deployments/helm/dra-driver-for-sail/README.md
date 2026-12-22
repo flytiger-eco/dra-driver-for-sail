@@ -7,9 +7,10 @@ This chart installs the PPU-only DRA driver for SAIL:
 - the `ComputeDomain` CRD, RBAC, a driver profile, and the
   `compute-domain-channel.t-head.cn` DeviceClass.
 
-It requires Kubernetes 1.36 or later. The chart defaults are image-name
-conventions, not published image availability. Build and publish the controller
-and kubelet-plugin images yourself, then override both image values.
+It requires Kubernetes 1.36 or later. For a published release, use Helm 3.8
+or later to install the OCI chart from GHCR. Both images default to the
+chart's `appVersion`. Set `controller.image.tag` or `kubeletPlugin.image.tag`
+to override a tag. An explicit image digest takes precedence over the tag.
 
 ## Node prerequisites
 
@@ -67,13 +68,28 @@ kubectl cd get channels --all --clique-label example.org/fabric-id --deploy-mode
 
 For the E2E runner, pass `--clique-label example.org/fabric-id`.
 
-## Build and install
+## Install a published release
 
-Build images with the repository Makefile, publish them to a registry available
-to the target cluster, and use their immutable references for deployment. For
-example, after publishing your own images:
+Use a version available on GHCR. For example, once `0.1.0` is published:
 
 ```sh
+helm upgrade --install dra-driver-for-sail \
+  oci://ghcr.io/flytiger-eco/charts/dra-driver-for-sail \
+  --version 0.1.0 \
+  --namespace compute-domain-system --create-namespace --wait
+```
+
+## Build and install
+
+For an unreleased commit, run these commands from the repository root.
+Replace `registry.example.com` with a registry accessible to your cluster.
+
+```sh
+make image \
+  CONTROLLER_IMAGE=registry.example.com/dra-driver-for-sail-controller:0.1.0 \
+  PPU_KUBELET_PLUGIN_IMAGE=registry.example.com/dra-driver-for-sail-kubelet-plugin:0.1.0
+docker push registry.example.com/dra-driver-for-sail-controller:0.1.0
+docker push registry.example.com/dra-driver-for-sail-kubelet-plugin:0.1.0
 helm upgrade --install dra-driver-for-sail \
   deployments/helm/dra-driver-for-sail \
   --namespace compute-domain-system \
@@ -85,15 +101,7 @@ helm upgrade --install dra-driver-for-sail \
   --wait
 ```
 
-The repository defaults are:
-
-```text
-ghcr.io/flytiger-eco/dra-driver-for-sail-controller:0.1.0
-ghcr.io/flytiger-eco/dra-driver-for-sail-kubelet-plugin:0.1.0
-```
-
-They document the intended names only; they are not a claim that those tags are
-published or suitable for a production cluster.
+## Verify the installation
 
 Check that the resources were created and that the selected Nodes have a
 ResourceSlice for `compute-domain.t-head.cn`:

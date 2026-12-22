@@ -24,22 +24,33 @@ After changing the API types, run `make generate` and include the regenerated
 deep-copy code and both CRD copies. The generated Go copyright header comes
 from `api/boilerplate.go.txt`.
 
-## Publishing images
+## Publishing images and the Helm chart
 
-The [Release images workflow](.github/workflows/release-images.yml) builds
-both Linux amd64 images and checks their licenses before pushing either image.
-The regular PR and main branch CI only builds and verifies images.
+The [release workflow](.github/workflows/release-images.yml) uses the
+repository's `GITHUB_TOKEN` with `packages: write`. PRs and pushes to `main`
+only build and verify artifacts.
 
-- For a manual build, open **Actions → Release images → Run workflow** and
-  select a ref. Leave **Push both images to GHCR** unchecked for a dry run.
-  Checking it publishes both images with a `sha-<12-character-commit>` tag.
-- For a release, push a Git tag such as `v0.1.0` to the GitHub repository
-  after CI passes on the selected commit. Only `vMAJOR.MINOR.PATCH` tags
-  trigger publication. The image tag drops the leading `v`, giving `0.1.0`.
+- For a manual build, open **Actions → Release images and Helm chart → Run workflow**.
+  Leave **Push both images to GHCR** unchecked for a dry run. Checking it
+  publishes only the two Linux amd64 images tagged `sha-<12-character-commit>`.
+- For a release, push a `vMAJOR.MINOR.PATCH` tag after CI passes on the
+  selected commit. For example, `v0.1.0` sets the chart version, appVersion,
+  and both image tags to `0.1.0`. The workflow renders the packaged chart
+  and checks its image references before publishing. It pushes both images
+  first, then pushes the chart and compares the downloaded archive with
+  the original.
 
-The workflow uses the repository's `GITHUB_TOKEN` with `packages: write`.
-Check the run summary for the two image references. Before announcing a public
-release, verify that both packages allow anonymous pulls.
+Check the run summary for all three references. Before announcing the first
+release, set the GHCR packages for both images and `charts/dra-driver-for-sail`
+to **Public**. From a machine without GHCR credentials, verify the release
+using the published version:
+
+```sh
+version=0.1.0
+helm pull oci://ghcr.io/flytiger-eco/charts/dra-driver-for-sail --version "$version"
+docker pull "ghcr.io/flytiger-eco/dra-driver-for-sail-controller:$version"
+docker pull "ghcr.io/flytiger-eco/dra-driver-for-sail-kubelet-plugin:$version"
+```
 
 ## Change boundaries
 

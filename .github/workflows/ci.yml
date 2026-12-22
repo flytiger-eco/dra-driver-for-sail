@@ -119,6 +119,11 @@ jobs:
         helm template dra-driver-for-sail "$chart" --kube-version 1.36.0 \
           --set kubeletPlugin.mock.enabled=true >"$rendered"
         grep -Fq -- '--mock=true' "$rendered"
+    - name: Check release packaging with a different version and registry owner
+      env:
+        CONTROLLER_IMAGE: ghcr.io/example/dra-driver-for-sail-controller:1.2.3
+        PPU_KUBELET_PLUGIN_IMAGE: ghcr.io/example/dra-driver-for-sail-kubelet-plugin:1.2.3
+      run: bash hack/package-chart.sh 1.2.3 "$RUNNER_TEMP"
     - run: make build
     - name: Build E2E runner
       run: CGO_ENABLED=0 go build -trimpath -o bin/compute-domain-e2e ./e2e
