@@ -4,7 +4,8 @@
 set -euo pipefail
 
 version=${1:?expected a chart version}
-destination=${2:?expected an output directory}
+app_version=${2:?expected an image tag}
+destination=${3:?expected an output directory}
 chart=dra-driver-for-sail
 source_dir="deployments/helm/$chart"
 work=$(mktemp -d)
@@ -17,7 +18,7 @@ sed -e "s|ghcr\.io/flytiger-eco/$chart-controller|${CONTROLLER_IMAGE%:*}|" \
     "$source_dir/values.yaml" > "$work/$chart/values.yaml"
 
 helm lint "$work/$chart" --strict
-helm package "$work/$chart" --version "$version" --app-version "$version" \
+helm package "$work/$chart" --version "$version" --app-version "$app_version" \
   --destination "$destination"
 helm template "$chart" "$destination/$chart-$version.tgz" --kube-version 1.36.0 \
   > "$work/rendered.yaml"
