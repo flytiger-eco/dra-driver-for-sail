@@ -13,7 +13,7 @@ additionalNodeMatchExpressions:
 controller:
   image:
     repository: ghcr.io/flytiger-eco/dra-driver-for-sail-controller
-    tag: "0.1.0"
+    tag: "" # Defaults to the chart's appVersion.
 
   # Positive number of concurrent channel-scheduler clique reconciles.
   channelSchedulerWorkers: 8
@@ -30,7 +30,7 @@ controller:
 kubeletPlugin:
   image:
     repository: ghcr.io/flytiger-eco/dra-driver-for-sail-kubelet-plugin
-    tag: "0.1.0"
+    tag: "" # Defaults to the chart's appVersion.
 
   logVerbosity: 2
 

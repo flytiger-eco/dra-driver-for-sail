@@ -47,28 +47,19 @@ implemented host-interface assumptions.
    DaemonSet where needed. This is a manual operation; follow
    [operations](docs/operations.md) before deploying the DRA driver.
 
-3. Build and publish images to a registry available to your cluster, then
-   install the Helm chart with image overrides:
+3. Install a published release from GHCR with Helm 3.8 or later. The example
+   uses `0.1.0`. Check the [release tags](https://github.com/flytiger-eco/dra-driver-for-sail/tags)
+   and confirm the corresponding chart and images are public before installing.
 
    ```sh
-   make image \
-     CONTROLLER_IMAGE=registry.example.com/dra-driver-for-sail-controller:0.1.0 \
-     PPU_KUBELET_PLUGIN_IMAGE=registry.example.com/dra-driver-for-sail-kubelet-plugin:0.1.0
-   docker push registry.example.com/dra-driver-for-sail-controller:0.1.0
-   docker push registry.example.com/dra-driver-for-sail-kubelet-plugin:0.1.0
-   helm upgrade --install dra-driver-for-sail deployments/helm/dra-driver-for-sail \
-     --namespace compute-domain-system --create-namespace \
-     --set controller.image.repository=registry.example.com/dra-driver-for-sail-controller \
-     --set controller.image.tag=0.1.0 \
-     --set kubeletPlugin.image.repository=registry.example.com/dra-driver-for-sail-kubelet-plugin \
-     --set kubeletPlugin.image.tag=0.1.0 --wait
+   helm upgrade --install dra-driver-for-sail \
+     oci://ghcr.io/flytiger-eco/charts/dra-driver-for-sail \
+     --version 0.1.0 \
+     --namespace compute-domain-system --create-namespace --wait
    ```
 
-The default image names are
-`ghcr.io/flytiger-eco/dra-driver-for-sail-controller:0.1.0` and
-`ghcr.io/flytiger-eco/dra-driver-for-sail-kubelet-plugin:0.1.0`. They are
-repository conventions only: this documentation does not claim the tags are
-published or that they have completed cluster acceptance.
+   To test an unreleased commit or use your own registry, follow the
+   [source installation steps](deployments/helm/dra-driver-for-sail/README.md#build-and-install).
 
 4. Check the control-plane objects before creating a workload:
 
@@ -81,10 +72,11 @@ published or that they have completed cluster acceptance.
 The chart's mock mode is useful for ResourceSlice and scheduler development,
 but it cannot validate CDI injection or PPU hardware.
 
-5. On a prepared hardware cluster, apply the minimal example:
+5. On a prepared hardware cluster, apply the example from the matching
+   release tag:
 
    ```sh
-   kubectl apply -f config/samples/ppu-channel.yaml
+   kubectl apply -f https://raw.githubusercontent.com/flytiger-eco/dra-driver-for-sail/v0.1.0/config/samples/ppu-channel.yaml
    kubectl get computedomain,resourceclaim,pod
    kubectl logs ppu-channel-example
    ```
