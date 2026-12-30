@@ -111,12 +111,6 @@ section.
 {{- if $merged }}{{ toYaml $merged }}{{ end -}}
 {{- end -}}
 
-{{/*
-stackAffinity renders the complete pod affinity value for one workload: its
-local affinity knob with any global matchExpressions appended into every
-rendered nodeSelectorTerm. When no local terms exist and globals provide
-expressions, a single term is created from them.
-*/}}
 {{- define "dra-driver-for-sail.stackAffinity" -}}
 {{- $root := .root -}}
 {{- $exprs := list -}}
@@ -124,14 +118,16 @@ expressions, a single term is created from them.
 {{- $exprs = $root.Values.global.nodeAffinity.matchExpressions | default list -}}
 {{- end -}}
 {{- $local := .local | default dict | deepCopy -}}
-{{- if $exprs -}}
+{{- $additional := .additional | default list -}}
+{{- if or $exprs $additional -}}
+{{- $all := concat $exprs $additional -}}
 {{- $terms := dig "nodeAffinity" "requiredDuringSchedulingIgnoredDuringExecution" "nodeSelectorTerms" list $local -}}
 {{- if $terms -}}
 {{- range $term := $terms -}}
-{{- $_ := set $term "matchExpressions" (concat ($term.matchExpressions | default list) $exprs) -}}
+{{- $_ := set $term "matchExpressions" (concat ($term.matchExpressions | default list) $all) -}}
 {{- end -}}
 {{- else -}}
-{{- $local = dict "nodeAffinity" (dict "requiredDuringSchedulingIgnoredDuringExecution" (dict "nodeSelectorTerms" (list (dict "matchExpressions" $exprs)))) -}}
+{{- $local = dict "nodeAffinity" (dict "requiredDuringSchedulingIgnoredDuringExecution" (dict "nodeSelectorTerms" (list (dict "matchExpressions" $all)))) -}}
 {{- end -}}
 {{- end -}}
 {{- if $local }}{{ toYaml $local }}{{ end -}}

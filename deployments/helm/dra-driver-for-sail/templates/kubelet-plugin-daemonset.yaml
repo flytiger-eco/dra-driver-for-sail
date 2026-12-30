@@ -92,7 +92,7 @@ spec:
       nodeSelector:
         {{- . | nindent 8 }}
       {{- end }}
-      {{- with include "dra-driver-for-sail.stackAffinity" (dict "root" . "local" .Values.kubeletPlugin.affinity) }}
+      {{- with include "dra-driver-for-sail.stackAffinity" (dict "root" . "local" .Values.kubeletPlugin.affinity "additional" .Values.kubeletPlugin.additionalNodeMatchExpressions) }}
       affinity:
         {{- . | nindent 8 }}
       {{- end }}

@@ -35,6 +35,9 @@ kubeletPlugin:
   # sail-infra-stack bundle) supplies the SAIL node constraints.
   nodeSelector: {}
   affinity: {}
+  # Extra matchExpressions appended into every affinity term above (and into a
+  # fresh term when affinity is empty). Empty by default.
+  additionalNodeMatchExpressions: []
   image:
     repository: ghcr.io/flytiger-eco/dra-driver-for-sail-kubelet-plugin
     tag: "" # Defaults to the chart's appVersion.
