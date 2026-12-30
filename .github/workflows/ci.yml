@@ -40,7 +40,6 @@ jobs:
           'mountPath: /host/proc/driver' 'readOnly: true' \
           'privileged: false' 'allowPrivilegeEscalation: false' \
           'maxSurge: 0' 'maxUnavailable: 1' \
-          't-head.cn/ppu.schedule' 't-head.cn/hypernode-link.deploy_mode' \
           't-head.cn/ppu-clique-id'; do
           grep -Fq -- "$required" "$rendered"
         done
@@ -81,7 +80,7 @@ jobs:
         done
         helm template dra-driver-for-sail "$chart" --kube-version 1.36.0 \
           --set-string nodeLabels.clique=example.org/fabric-id,nodeLabels.deployMode=example.org/link-mode \
-          --set-json 'additionalNodeMatchExpressions=[{"key":"example.org/ppu","operator":"Exists"}]' >"$rendered"
+          --set-json 'kubeletPlugin.additionalNodeMatchExpressions=[{"key":"example.org/ppu","operator":"Exists"}]' >"$rendered"
         ruby -ryaml -e '
           docs = YAML.load_stream(File.read(ARGV.fetch(0))).compact
           controller = docs.find { |o| o["kind"] == "Deployment" }
@@ -90,9 +89,9 @@ jobs:
           plugin = docs.find { |o| o["kind"] == "DaemonSet" }
           affinity = plugin.dig("spec", "template", "spec", "affinity", "nodeAffinity")
           terms = affinity.fetch("requiredDuringSchedulingIgnoredDuringExecution").fetch("nodeSelectorTerms")
+          # Placement-neutral chart: only the explicitly configured additional
+          # expressions appear; nodeLabels drive env wiring, not affinity.
           expected = [
-            {"key"=>"example.org/link-mode", "operator"=>"In", "values"=>["dynamic"]},
-            {"key"=>"example.org/fabric-id", "operator"=>"Exists"},
             {"key"=>"example.org/ppu", "operator"=>"Exists"}
           ]
           abort "wrong plugin selectors" unless terms == [{"matchExpressions"=>expected}]

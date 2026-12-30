@@ -58,6 +58,23 @@ implemented host-interface assumptions.
      --namespace compute-domain-system --create-namespace --wait
    ```
 
+   The chart ships placement-neutral: no built-in nodeSelector or affinity.
+   Constrain the kubelet plugin DaemonSet explicitly, or accept the
+   umbrella-provided stack defaults when installing through the
+   sail-infra-stack bundle:
+
+   ```sh
+   helm upgrade --install dra-driver-for-sail \
+     oci://ghcr.io/flytiger-eco/charts/dra-driver-for-sail \
+     --version 0.1.0 \
+     --namespace compute-domain-system --create-namespace --wait \
+     --set-json 'kubeletPlugin.additionalNodeMatchExpressions=[{"key":"t-head.cn/ppu.schedule","operator":"In","values":["true"]}]'
+   ```
+
+   `kubeletPlugin.affinity` / `kubeletPlugin.nodeSelector` accept full pod
+   placement structures; `additionalNodeMatchExpressions` appends list entries
+   into every rendered affinity term.
+
    To test an unreleased commit or use your own registry, follow the
    [source installation steps](deployments/helm/dra-driver-for-sail/README.md#build-and-install).
 
