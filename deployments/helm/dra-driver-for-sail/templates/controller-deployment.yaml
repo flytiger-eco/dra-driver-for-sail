@@ -22,6 +22,14 @@ spec:
         app.kubernetes.io/component: controller
     spec:
       serviceAccountName: {{ include "dra-driver-for-sail.controllerName" . }}
+      {{- with include "dra-driver-for-sail.stackNodeSelector" (dict "root" . "local" .Values.controller.nodeSelector) }}
+      nodeSelector:
+        {{- . | nindent 8 }}
+      {{- end }}
+      {{- with include "dra-driver-for-sail.stackAffinity" (dict "root" . "local" .Values.controller.affinity) }}
+      affinity:
+        {{- . | nindent 8 }}
+      {{- end }}
       containers:
       - name: controller
         image: {{ include "dra-driver-for-sail.controllerImage" . | quote }}

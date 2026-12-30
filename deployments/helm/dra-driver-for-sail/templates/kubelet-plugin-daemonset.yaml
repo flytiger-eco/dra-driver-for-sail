@@ -88,20 +88,14 @@ spec:
         hostPath:
           path: /proc/driver
           type: Directory
+      {{- with include "dra-driver-for-sail.stackNodeSelector" (dict "root" . "local" .Values.kubeletPlugin.nodeSelector) }}
+      nodeSelector:
+        {{- . | nindent 8 }}
+      {{- end }}
+      {{- with include "dra-driver-for-sail.stackAffinity" (dict "root" . "local" .Values.kubeletPlugin.affinity) }}
       affinity:
-        nodeAffinity:
-          requiredDuringSchedulingIgnoredDuringExecution:
-            nodeSelectorTerms:
-            - matchExpressions:
-              - key: {{ required "nodeLabels.deployMode is required" .Values.nodeLabels.deployMode | quote }}
-                operator: In
-                values:
-                - dynamic
-              - key: {{ required "nodeLabels.clique is required" .Values.nodeLabels.clique | quote }}
-                operator: Exists
-              {{- with .Values.additionalNodeMatchExpressions }}
-              {{- toYaml . | nindent 14 }}
-              {{- end }}
+        {{- . | nindent 8 }}
+      {{- end }}
       # Allow startup during ComputeDomain transitions, including on tainted Nodes.
       tolerations:
       - operator: Exists
