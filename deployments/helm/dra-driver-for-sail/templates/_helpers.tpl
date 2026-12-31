@@ -87,3 +87,52 @@ Kubelet plugin image reference.
 {{- define "dra-driver-for-sail.kubeletPluginImage" -}}
 {{- include "dra-driver-for-sail.imageReference" (dict "image" .Values.kubeletPlugin.image "appVersion" .Chart.AppVersion) }}
 {{- end }}
+
+{{/*
+Stack-level node placement contract.
+
+An umbrella chart may set global.nodeSelector (map) and
+global.nodeAffinity.matchExpressions (list); Helm propagates them to every
+subchart as .Values.global. Final placement = global ∧ local: globals merge
+in and local values win key conflicts. ignoreGlobalNodePlacement=true opts the
+component out of the globals entirely. Both helpers take a dict of
+{root, local} so each workload (controller / kubeletPlugin) merges its own
+section.
+*/}}
+
+{{- define "dra-driver-for-sail.stackNodeSelector" -}}
+{{- $root := .root -}}
+{{- $local := .local | default dict -}}
+{{- $global := dict -}}
+{{- if and (not $root.Values.ignoreGlobalNodePlacement) $root.Values.global -}}
+{{- $global = $root.Values.global.nodeSelector | default dict -}}
+{{- end -}}
+{{- $merged := mergeOverwrite (deepCopy $global) $local -}}
+{{- if $merged }}{{ toYaml $merged }}{{ end -}}
+{{- end -}}
+
+{{- define "dra-driver-for-sail.stackAffinity" -}}
+{{- $root := .root -}}
+{{- $exprs := list -}}
+{{- if and (not $root.Values.ignoreGlobalNodePlacement) $root.Values.global $root.Values.global.nodeAffinity -}}
+{{- $exprs = $root.Values.global.nodeAffinity.matchExpressions | default list -}}
+{{- end -}}
+{{- $local := .local | default dict | deepCopy -}}
+{{- $additional := .additional | default list -}}
+{{- if or $exprs $additional -}}
+{{- $all := concat $exprs $additional -}}
+{{- $terms := dig "nodeAffinity" "requiredDuringSchedulingIgnoredDuringExecution" "nodeSelectorTerms" list $local -}}
+{{- if $terms -}}
+{{- range $term := $terms -}}
+{{- $_ := set $term "matchExpressions" (concat ($term.matchExpressions | default list) $all) -}}
+{{- end -}}
+{{- else -}}
+{{/* No local required terms: preserve any other local affinity content
+     (preferred rules, anti-affinity) and only add the required section. */}}
+{{- $na := dig "nodeAffinity" dict $local -}}
+{{- $_ := set $na "requiredDuringSchedulingIgnoredDuringExecution" (dict "nodeSelectorTerms" (list (dict "matchExpressions" $all))) -}}
+{{- $_ := set $local "nodeAffinity" $na -}}
+{{- end -}}
+{{- end -}}
+{{- if $local }}{{ toYaml $local }}{{ end -}}
+{{- end -}}

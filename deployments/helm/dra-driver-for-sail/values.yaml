@@ -5,12 +5,14 @@ nodeLabels:
   clique: t-head.cn/ppu-clique-id
   deployMode: t-head.cn/hypernode-link.deploy_mode
 
-additionalNodeMatchExpressions:
-  - key: t-head.cn/ppu.schedule
-    operator: In
-    values: ["true"]
+# When true, this chart ignores the umbrella chart's stack-level
+# global.nodeSelector / global.nodeAffinity placement values entirely.
+ignoreGlobalNodePlacement: false
 
 controller:
+  # Pod placement for the controller Deployment. Empty by default.
+  nodeSelector: {}
+  affinity: {}
   image:
     repository: ghcr.io/flytiger-eco/dra-driver-for-sail-controller
     tag: "" # Defaults to the chart's appVersion.
@@ -28,6 +30,14 @@ controller:
       memory: 4Gi
 
 kubeletPlugin:
+  # Pod placement for the kubelet plugin DaemonSet. Empty by default: the
+  # chart ships placement-neutral and the deploying side (e.g. the
+  # sail-infra-stack bundle) supplies the SAIL node constraints.
+  nodeSelector: {}
+  affinity: {}
+  # Extra matchExpressions appended into every affinity term above (and into a
+  # fresh term when affinity is empty). Empty by default.
+  additionalNodeMatchExpressions: []
   image:
     repository: ghcr.io/flytiger-eco/dra-driver-for-sail-kubelet-plugin
     tag: "" # Defaults to the chart's appVersion.
